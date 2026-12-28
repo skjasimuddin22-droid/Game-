@@ -47,10 +47,16 @@ button.alt{background:#5b2a5c;color:var(--ink)}button:disabled{opacity:.45;curso
 .low{padding:34px 16px}.low>div{max-width:760px;margin:auto}
 #scores{background:var(--teal)}#scores p{color:#c5e6dc;margin:4px 0 14px}
 ol{list-style:none;margin:0;padding:0}li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #3b7774}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px}#scores #ref{background:#0a3637}
+#pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:14px 0 18px;text-align:center}
+#pod div{display:flex;flex-direction:column}#pod span{font-weight:600;font-size:17px;line-height:1.25;overflow-wrap:anywhere;padding:0 2px 8px}
+#pod i{font-style:normal;border-radius:14px 14px 0 0;color:#2b0b1f;display:flex;flex-direction:column;justify-content:center;font:800 34px/1 "Baloo Da 2",sans-serif}
+#pod small{font:600 14px "Hind Siliguri",sans-serif;margin-top:6px}#pod .p1 i{height:150px;background:#f3cf6b;font-size:42px}#pod .p2 i{height:112px;background:#d5dde3}#pod .p3 i{height:88px;background:#e39a6b}#pod .none i{background:#0a3637;color:#c5e6dc}#pod .me span{color:var(--lime)}
+li.me{background:#0a3637;border-radius:12px;border-color:transparent;padding-inline:10px;margin-inline:-10px}#count{font-size:15px}
 li b{font-size:24px;color:var(--lime)}li span{overflow-wrap:anywhere;font-weight:600;font-size:19px}li small{display:block;font-weight:400;font-size:14px;color:#c5e6dc}
 #cert img{width:100%;display:block;border-radius:8px;margin:14px 0}#msg{margin-top:10px;color:var(--soft)}
 </style>
-<section class="low" id="scores"><div><h2>Leaderboard</h2><p id="where">Scores saved on this device</p><ol id="list"></ol></div></section>
+<section class="low" id="scores"><div><div class="bar"><div><h2>Leaderboard</h2><p id="where">Scores saved on this device</p></div><button id="ref" class="alt" type="button">Refresh</button></div><div id="pod"></div><ol id="list"></ol><p id="count"></p></div></section>
 <section class="low" id="cert"><div><h2>Your certificate</h2><p id="ch">Finish one game and your name and score appear here.</p><img id="ci" alt="Certificate of achievement"><button id="dl" disabled>Download certificate</button><p id="msg" role="status"></p></div></section>
 <script type="module">
 const $=i=>document.getElementById(i),W=16,H=17,bn=n=>Number(n).toLocaleString('en-US'),cv=$('board'),c=cv.getContext('2d');
@@ -120,8 +126,14 @@ const docId=n=>'n'+[...new TextEncoder().encode(key(n))].map(b=>b.toString(16).p
 // Shared leaderboard for the hosted site (inside Claude the page uses its own database instead)
 const API=window.claude?null:'https://firefly-vine.sk-jasimuddin22.workers.dev/api/scores';
 async function sync(r){if(!API)return;try{const q=await fetch(API,r?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(r)}:{});if(!q.ok)throw 0;remote=(await q.json()).filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.score));$('where').textContent='Best score for each player, visible to everyone'}catch{$('where').textContent=r?'This score was saved on this device only':'Scores saved on this device'}list()}
-function list(){const rows=board().slice(0,50);$('list').replaceChildren(...(rows.length?rows:[null]).map((r,i)=>{const li=document.createElement('li');if(!r){li.style.display='block';li.textContent='No scores yet. Yours could be the first name here.';return li}
-  const a=document.createElement('b'),n=document.createElement('span'),s=document.createElement('b'),m=document.createElement('small');a.textContent=bn(i+1);n.textContent=r.name;m.textContent='Garden '+bn(r.level||1);n.append(m);s.textContent=bn(r.score);li.append(a,n,s);return li}))}
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+function list(){
+  const rows=board().slice(0,50),mine=key(result?.name||store.get('jl-name','')),me=r=>r&&mine&&key(r.name)===mine;
+  // Podium shows 2nd, 1st, 3rd; places nobody holds yet stay open
+  $('pod').replaceChildren(...[1,0,2].map(i=>{const r=rows[i],d=el('div',null,`p${i+1}${r?'':' none'}${me(r)?' me':''}`),k=el('i',r?bn(r.score):'?');k.append(el('small',['1st place','2nd place','3rd place'][i]));d.append(el('span',r?r.name+(me(r)?' (you)':''):'Open spot'),k);return d}));
+  $('list').replaceChildren(...rows.slice(3).map((r,i)=>{const li=el('li',null,me(r)?'me':''),n=el('span',r.name+(me(r)?' (you)':''));n.append(el('small','Garden '+bn(r.level||1)));li.append(el('b',bn(i+4)),n,el('b',bn(r.score)));return li}));
+  $('count').textContent=!rows.length?'No scores yet. Yours could be the first name here.':rows.length===50?'Showing the top 50 players':rows.length===1?'1 player so far':bn(rows.length)+' players so far';
+}
 async function save(r){
   const k=key(r.name),o=local.find(x=>key(x.name)===k);if(!o||r.score>o.score){local=[...local.filter(x=>x!==o),r].sort((a,b)=>b.score-a.score).slice(0,50);store.set('jl-scores',local)}list();sync(r);
   if(db)try{const d=db.doc('scores/'+docId(r.name)),s=await d.get();if(!s.exists||!(Number(s.data().score)>=r.score))await d.set(r)}catch{$('where').textContent='This score was saved on this device only'}
@@ -167,6 +179,8 @@ async function cert(){
   $('ci').src=k.toDataURL('image/png');certBlob=await new Promise(q=>k.toBlob(q,'image/png'));$('dl').disabled=!r;if(r)$('ch').textContent=`Well played, ${r.name}. Share it on LinkedIn as an image.`;
 }
 $('f').onsubmit=e=>{e.preventDefault();if(mode==='pause')return pause();const n=$('name').value.trim();if(!n){$('op').textContent='Please enter your name first.';$('name').focus();return}store.set('jl-name',n);$('name').blur();fresh();paintGround();hud();acc=0;mode='run';$('over').hidden=true};
+$('ref').hidden=!API;$('ref').onclick=async()=>{$('ref').disabled=true;await sync();$('ref').disabled=false};
+if(API)setInterval(()=>{if(!document.hidden&&mode!=='run')sync()},30000);
 $('tocert').onclick=()=>$('cert').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 let downloads=null;
 $('dl').onclick=async()=>{const hold='Press and hold the certificate image, then choose Save image.';if(!downloads){if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(certBlob);a.download='firefly-vine-certificate.png';a.click();return}$('msg').textContent='Direct download is not available here. '+hold;return}
