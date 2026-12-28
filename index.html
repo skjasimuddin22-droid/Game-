@@ -3,6 +3,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Firefly Vine</title>
 <meta name="claude:search" content="A snake-style arcade game set in a night garden. The player types a name, steers a coral ribbon creature to eat drifting fireflies through five gardens, sees a name-by-name score list and downloads an signed, classic school-style certificate as a PNG. Dark plum page with a teal board. Also called a snake game or firefly game.">
+<meta name="description" content="Steer the vine, catch the fireflies, and earn your own certificate.">
+<meta property="og:type" content="website"><meta property="og:title" content="Firefly Vine: play and earn your certificate">
+<meta property="og:description" content="Steer the vine, catch the fireflies, climb the leaderboard and download your certificate.">
+<meta property="og:url" content="https://firefly-vine.sk-jasimuddin22.workers.dev/"><meta property="og:image" content="https://firefly-vine.sk-jasimuddin22.workers.dev/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="627"><meta name="twitter:card" content="summary_large_image">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;800&family=Hind+Siliguri:wght@400;600&family=Alex+Brush&family=UnifrakturMaguntia&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#321235;--deep:#210a24;--ink:#fff3e4;--soft:#dcbfd6;--coral:#ff7059;--lime:#e4ff6b;--teal:#0d4b4c}
@@ -113,10 +117,13 @@ function pause(){if(mode==='run'){mode='pause';panel('Paused','Continue when you
 const board=()=>{const m=new Map;for(const r of[...remote,...local]){const k=key(r.name),o=m.get(k);if(!o||r.score>o.score)m.set(k,r)}return[...m.values()].sort((a,b)=>b.score-a.score)};
 const key=n=>String(n).trim().replace(/\s+/g,' ').toLowerCase();
 const docId=n=>'n'+[...new TextEncoder().encode(key(n))].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,190);
+// Shared leaderboard for the hosted site (inside Claude the page uses its own database instead)
+const API=window.claude?null:'https://firefly-vine.sk-jasimuddin22.workers.dev/api/scores';
+async function sync(r){if(!API)return;try{const q=await fetch(API,r?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(r)}:{});if(!q.ok)throw 0;remote=(await q.json()).filter(x=>x&&typeof x.name==='string'&&Number.isFinite(x.score));$('where').textContent='Best score for each player, visible to everyone'}catch{$('where').textContent=r?'This score was saved on this device only':'Scores saved on this device'}list()}
 function list(){const rows=board().slice(0,50);$('list').replaceChildren(...(rows.length?rows:[null]).map((r,i)=>{const li=document.createElement('li');if(!r){li.style.display='block';li.textContent='No scores yet. Yours could be the first name here.';return li}
   const a=document.createElement('b'),n=document.createElement('span'),s=document.createElement('b'),m=document.createElement('small');a.textContent=bn(i+1);n.textContent=r.name;m.textContent='Garden '+bn(r.level||1);n.append(m);s.textContent=bn(r.score);li.append(a,n,s);return li}))}
 async function save(r){
-  const k=key(r.name),o=local.find(x=>key(x.name)===k);if(!o||r.score>o.score){local=[...local.filter(x=>x!==o),r].sort((a,b)=>b.score-a.score).slice(0,50);store.set('jl-scores',local)}list();
+  const k=key(r.name),o=local.find(x=>key(x.name)===k);if(!o||r.score>o.score){local=[...local.filter(x=>x!==o),r].sort((a,b)=>b.score-a.score).slice(0,50);store.set('jl-scores',local)}list();sync(r);
   if(db)try{const d=db.doc('scores/'+docId(r.name)),s=await d.get();if(!s.exists||!(Number(s.data().score)>=r.score))await d.set(r)}catch{$('where').textContent='This score was saved on this device only'}
 }
 function end(){mode='over';result={name:$('name').value.trim(),score:G.score,level:G.level,eaten:G.eaten,at:Date.now()};save(result);const rank=board().findIndex(r=>key(r.name)===key(result.name))+1;
@@ -171,7 +178,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='ru
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({G,mode,result,name:$('name').value}));
 function start(d){
   fresh();$('name').value=d?.name||store.get('jl-name','');if(d?.G){G=d.G;result=d.result||null;if(d.mode==='run'||d.mode==='pause'){mode='run';pause()}else if(d.mode==='over'&&result){mode='over';panel('Game over',`You scored ${bn(result.score)}.`,'Play again',true)}}
-  size();new ResizeObserver(size).observe(cv);hud();list();cert();requestAnimationFrame(t=>{last=t;loop(t)});
+  if(API&&mode==='start')$('op').textContent+=' Your name and score will appear on the public leaderboard.';sync();size();new ResizeObserver(size).observe(cv);hud();list();cert();requestAnimationFrame(t=>{last=t;loop(t)});
 }
 hot?.ready?hot.ready(start):start(hot?.data??{});
 window.claude?.use?.('downloads').then(x=>downloads=x).catch(()=>{});
